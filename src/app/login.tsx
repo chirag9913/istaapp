@@ -10,12 +10,22 @@ import {
   View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
-import CookieManager from '@preeternal/react-native-cookie-manager';
 import { router } from 'expo-router';
 import type { AppSettings } from '../lib/storage';
 import { defaultSettings, loadSettings, saveSettings } from '../lib/storage';
 import { getExpoPushTokenSafe, trackOnServer } from '../lib/backend';
 import { ensureNotificationPermission } from '../lib/notifications';
+
+// The cookie-manager native module is lazily imported: it does not exist in
+// Expo Go, and a top-level import would crash the whole bundle there. In a
+// development/EAS build it loads normally; in Expo Go we show guidance instead.
+async function loadCookieManager(): Promise<any | null> {
+  try {
+    return (await import('@preeternal/react-native-cookie-manager')).default;
+  } catch {
+    return null;
+  }
+}
 
 const ACCENT = '#E1306C';
 const USERNAME_RE = /^[A-Za-z0-9._]{1,30}$/;
@@ -49,6 +59,14 @@ export default function LoginScreen() {
     if (capturing.current || session) return;
     capturing.current = true;
     try {
+      const CookieManager = await loadCookieManager();
+      if (!CookieManager) {
+        setStatus(
+          'This build cannot read Instagram cookies (Expo Go limitation). The one-tap login needs a development/EAS build. ' +
+            'For now: use the manual sessionid paste in the main Setup screen — paste a sessionid copied from your browser login on instagram.com.',
+        );
+        return;
+      }
       // Android: make sure WebView cookies are flushed to the store first.
       try { await CookieManager.flush(); } catch {}
       // iOS: WebView uses the WebKit cookie store; Android ignores the ios option.
@@ -102,8 +120,9 @@ export default function LoginScreen() {
   }
 
   async function clearInstagramCookies() {
+    const CookieManager = await loadCookieManager();
     try {
-      await CookieManager.clearAll({ iosCookieStore: 'webKit' });
+      await CookieManager?.clearAll({ iosCookieStore: 'webKit' });
     } catch {}
     setSession(null);
     setStatus('Instagram cookies cleared in this app. You can log in with a different account now.');
