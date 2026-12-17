@@ -15,14 +15,21 @@ const igState = {
     { pk: 2, username: 'bob', full_name: 'Bob B' },
   ],
   following: [{ pk: 1, username: 'alice', full_name: 'Alice A' }],
+  rateLimit: false,
 };
 let seenCookie = '';
+let igHits = 0;
 
 const igServer = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  igHits += 1;
   seenCookie = req.headers.cookie ?? '';
   res.setHeader('Content-Type', 'application/json');
   const send = (obj) => res.end(JSON.stringify(obj));
+  if (igState.rateLimit) {
+    res.statusCode = 429;
+    return send({ message: 'rate limited' });
+  }
   if (url.pathname === '/api/v1/users/web_profile_info/') {
     return send({ data: { user: { id: '42' } } });
   }
@@ -139,4 +146,26 @@ test('validation: bad username / missing session rejected, unknown device 404', 
 
   const missing = await json('GET', '/api/report/unknown-device');
   assert.equal(missing.status, 404);
+});
+
+test('429 sets rate_limited cooldown and blocks immediate retries without hitting Instagram again', async () => {
+  igState.rateLimit = true;
+  const before = igHits;
+  const track = await json('POST', '/api/track', {
+    deviceId: 'device-ratelimit-1',
+    username: 'limiteduser',
+    sessionId: 'sess-rl',
+    pushToken: null,
+  });
+  assert.equal(track.status, 400, JSON.stringify(track.data));
+  assert.equal(track.data.status, 'rate_limited');
+  assert.ok(track.data.report.nextRetryAt > Date.now(), 'nextRetryAt must be in the future');
+  const hitsAfterFirst = igHits;
+  assert.ok(hitsAfterFirst > before, 'first attempt should have reached Instagram');
+
+  igState.rateLimit = false;
+  const retry = await json('POST', '/api/check/device-ratelimit-1', {});
+  assert.equal(retry.status, 400);
+  assert.match(retry.data.error, /rate-limited/i);
+  assert.equal(igHits, hitsAfterFirst, 'cooldown retry must not call Instagram');
 });

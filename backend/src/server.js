@@ -19,6 +19,7 @@ function publicReport(user) {
     deviceId: user.deviceId,
     username: user.username,
     status: user.status ?? 'ok',
+    nextRetryAt: user.nextRetryAt ?? null,
     lastError: user.lastError ?? null,
     lastCheckedAt: user.lastCheckedAt ?? null,
     followersCount: followers.length,
@@ -55,7 +56,19 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
     return res.status(401).json({ error: 'Invalid or missing x-api-key.' });
   });
 
+  const RATE_LIMIT_COOLDOWN_MS = Math.max(1, Number(process.env.RATE_LIMIT_COOLDOWN_HOURS || 6)) * 3600 * 1000;
+
   async function runCheck(user, { notify = true } = {}) {
+    // Instagram 429 backoff: never hammer a rate-limited account. Retrying
+    // early only extends the block, so all paths (sweep, manual check,
+    // re-register) respect nextRetryAt.
+    if (user.status === 'rate_limited' && user.nextRetryAt && Date.now() < user.nextRetryAt) {
+      return {
+        ok: false,
+        status: 'rate_limited',
+        error: `Instagram rate-limited this account (429). Next safe retry at ${new Date(user.nextRetryAt).toISOString()}. Please wait — do not reconnect repeatedly.`,
+      };
+    }
     try {
       const { sessionId, dsUserId } = JSON.parse(decryptSecret(user.sessionEnc) || '{}');
       const { followers, following } = await fetchIG(user.username, sessionId, dsUserId);
@@ -78,6 +91,7 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       ].slice(-500);
       user.lastCheckedAt = Date.now();
       user.status = 'ok';
+      user.nextRetryAt = null;
       user.lastError = null;
       await store.saveUser(user);
 
@@ -90,8 +104,18 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       }
       return { ok: true, isBaseline, freshUnfollowers };
     } catch (e) {
-      user.status = /401|403|session/i.test(e?.message ?? '') ? 'session_expired' : 'error';
-      user.lastError = e?.message ?? 'Check failed.';
+      const msg = e?.message ?? 'Check failed.';
+      if (/429|rate-limit/i.test(msg)) {
+        user.status = 'rate_limited';
+        user.nextRetryAt = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+      } else if (/401|403|session/i.test(msg)) {
+        user.status = 'session_expired';
+        user.nextRetryAt = null;
+      } else {
+        user.status = 'error';
+        user.nextRetryAt = null;
+      }
+      user.lastError = msg;
       user.lastCheckedAt = user.lastCheckedAt ?? null;
       await store.saveUser(user);
       return { ok: false, error: user.lastError, status: user.status };
@@ -134,7 +158,10 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       latestUnfollowers: existing?.latestUnfollowers ?? [],
       latestNewFollowers: existing?.latestNewFollowers ?? [],
       events: existing?.events ?? [],
-      status: 'ok',
+      // Preserve an active rate-limit cooldown across reconnects so re-tapping
+      // Connect cannot hammer Instagram and extend the block.
+      status: existing?.status === 'rate_limited' ? 'rate_limited' : 'ok',
+      nextRetryAt: existing?.nextRetryAt ?? null,
       lastError: null,
     };
     if (existing && existing.username !== cleanUsername) {
@@ -145,6 +172,8 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       user.events = [];
       user.latestUnfollowers = [];
       user.latestNewFollowers = [];
+      user.status = 'ok';
+      user.nextRetryAt = null;
     }
     await store.saveUser(user);
     const result = await runCheck(user, { notify: false });
@@ -187,6 +216,7 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
 async function sweepAll(store, runCheck) {
   for (const user of store.allUsers()) {
     if (user.status === 'session_expired') continue; // wait for the user to reconnect a fresh session
+    if (user.status === 'rate_limited' && user.nextRetryAt && Date.now() < user.nextRetryAt) continue; // 429 cooldown
     await runCheck(user, { notify: true });
     await sleep(2000); // space out requests to different accounts
   }
