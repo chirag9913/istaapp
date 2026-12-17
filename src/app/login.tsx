@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TurboModuleRegistry,
   View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -16,10 +17,13 @@ import { defaultSettings, loadSettings, saveSettings } from '../lib/storage';
 import { getExpoPushTokenSafe, trackOnServer } from '../lib/backend';
 import { ensureNotificationPermission } from '../lib/notifications';
 
-// The cookie-manager native module is lazily imported: it does not exist in
-// Expo Go, and a top-level import would crash the whole bundle there. In a
-// development/EAS build it loads normally; in Expo Go we show guidance instead.
+// The cookie-manager native module does not exist in Expo Go, and the lib
+// calls TurboModuleRegistry.getEnforcing('CookieManager') at module scope —
+// importing it there throws an invariant that escapes try/catch (redbox).
+// So probe with the non-throwing get() first; only import when the native
+// module is actually registered (development/EAS builds).
 async function loadCookieManager(): Promise<any | null> {
+  if (!TurboModuleRegistry.get('CookieManager')) return null;
   try {
     return (await import('@preeternal/react-native-cookie-manager')).default;
   } catch {
