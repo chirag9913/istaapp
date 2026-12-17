@@ -36,6 +36,17 @@
           "defaultChannel": "unfollowers"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f194ac4f-123f-47d1-864f-6cfbfb44d7af"
+      }
+    },
+    "owner": "chiragv9898"
   }
 }
