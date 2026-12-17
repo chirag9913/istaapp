@@ -1,30 +1,15 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import type { IGUser } from './types';
 
+// Shape follows Expo SDK 58 docs (shouldShowBanner/shouldShowList; shouldShowAlert is deprecated).
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
     shouldShowBanner: true,
     shouldShowList: true,
   }),
-} as any);
-
-// Fire "now" (1s interval trigger is the typed public API for immediate delivery).
-function immediateTrigger() {
-  return Platform.OS === 'android'
-    ? {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        channelId: 'unfollowers',
-        seconds: 1,
-      }
-    : {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 1,
-      };
-}
+});
 
 export async function ensureNotificationPermission(): Promise<boolean> {
   const current = await Notifications.getPermissionsAsync();
@@ -33,10 +18,10 @@ export async function ensureNotificationPermission(): Promise<boolean> {
     ios: { allowAlert: true, allowBadge: true, allowSound: true },
   });
   if (!req.granted) return false;
-
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('unfollowers', {
       name: 'Unfollow alerts',
+      // eslint-disable-next-line import/namespace -- SDK 58 documents Notifications.AndroidImportance; the resolver plugin cannot see through expo-notifications' re-exports.
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#E1306C',
@@ -45,28 +30,16 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return true;
 }
 
-export async function notifyUnfollowers(unfollowers: IGUser[]): Promise<void> {
-  if (unfollowers.length === 0) return;
-  const names = unfollowers.slice(0, 3).map((u) => `@${u.username}`).join(', ');
-  const extra = unfollowers.length > 3 ? ` and ${unfollowers.length - 3} more` : '';
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: unfollowers.length === 1 ? '1 person unfollowed you' : `${unfollowers.length} people unfollowed you`,
-      body: `${names}${extra} unfollowed you. Tap to open the app.`,
-      data: { type: 'unfollowers', usernames: unfollowers.map((u) => u.username) },
-      sound: 'default',
-    },
-    trigger: immediateTrigger() as any,
-  });
-}
-
+/** Local test notification (server-sent unfollow pushes arrive via Expo Push Service). */
 export async function notifyTest(): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: 'Test notification',
-      body: 'Unfollow alerts are working on this device.',
-      data: { type: 'test' },
+      body: 'Notifications work on this device. Real unfollow alerts come from the server.',
     },
-    trigger: immediateTrigger() as any,
+    trigger:
+      Platform.OS === 'android'
+        ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, channelId: 'unfollowers', seconds: 1 }
+        : { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1 },
   });
 }

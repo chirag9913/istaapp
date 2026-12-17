@@ -1,54 +1,62 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { AppSettings, Snapshot } from './types';
+import * as Crypto from 'expo-crypto';
 
-const SNAPSHOTS_KEY = 'ig-tracker:snapshots:v1';
-const SETTINGS_KEY = 'ig-tracker:settings:v1';
-const SEEN_UNFOLLOWERS_KEY = 'ig-tracker:seen-unfollowers:v1';
+const SETTINGS_KEY = 'ig-tracker:settings:v2';
 
-export const defaultSettings: AppSettings = {
-  trackedUsername: null,
-  sessionId: null,
-  dsUserId: null,
-  notificationsEnabled: true,
-  lastCheckAt: null,
-  intervalHours: 6,
+/**
+ * Developer-configured server URL baked in at build time from .env
+ * (EXPO_PUBLIC_API_URL). When set, friends never type a server URL —
+ * the app uses this value and the Setup field is locked.
+ * Must be static dot-notation references so Metro inlines them (Expo docs).
+ */
+export const ENV_API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
+export const ENV_API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
+
+export type AppSettings = {
+  backendUrl: string;
+  /** Optional shared secret if TRACKER_API_KEY is set on the server. */
+  apiKey: string;
+  /** Random per-install id the server uses to find this user's tracking record. Not a secret to share. */
+  deviceId: string;
+  trackedUsername: string | null;
 };
 
-export async function loadSnapshots(): Promise<Snapshot[]> {
-  const raw = await AsyncStorage.getItem(SNAPSHOTS_KEY);
-  if (!raw) return [];
-  try { return JSON.parse(raw) as Snapshot[]; } catch { return []; }
-}
+export const defaultSettings: AppSettings = {
+  backendUrl: ENV_API_URL,
+  apiKey: ENV_API_KEY,
+  deviceId: '',
+  trackedUsername: null,
+};
 
-export async function saveSnapshot(s: Snapshot): Promise<Snapshot[]> {
-  const all = await loadSnapshots();
-  const next = [...all, s].sort((a, b) => a.takenAt - b.takenAt);
-  // Keep last 30 snapshots so storage stays bounded.
-  const trimmed = next.slice(-30);
-  await AsyncStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(trimmed));
-  return trimmed;
+export function newDeviceId(): string {
+  try {
+    return Crypto.randomUUID();
+  } catch {
+    return `device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
 }
 
 export async function loadSettings(): Promise<AppSettings> {
   const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-  if (!raw) return defaultSettings;
-  try { return { ...defaultSettings, ...(JSON.parse(raw) as Partial<AppSettings>) }; }
-  catch { return defaultSettings; }
+  let parsed: Partial<AppSettings> = {};
+  if (raw) {
+    try { parsed = JSON.parse(raw) as Partial<AppSettings>; } catch { parsed = {}; }
+  }
+  const settings: AppSettings = { ...defaultSettings, ...parsed };
+  // A build configured with .env always wins over anything saved on the phone.
+  if (ENV_API_URL) settings.backendUrl = ENV_API_URL;
+  if (ENV_API_KEY) settings.apiKey = ENV_API_KEY;
+  if (!settings.deviceId || settings.deviceId.length < 8) {
+    settings.deviceId = newDeviceId();
+    await saveSettings(settings);
+  }
+  return settings;
 }
 
 export async function saveSettings(s: AppSettings): Promise<void> {
   await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
 }
 
-export async function loadSeenUnfollowers(): Promise<string[]> {
-  const raw = await AsyncStorage.getItem(SEEN_UNFOLLOWERS_KEY);
-  try { return raw ? (JSON.parse(raw) as string[]) : []; } catch { return []; }
-}
-
-export async function saveSeenUnfollowers(list: string[]): Promise<void> {
-  await AsyncStorage.setItem(SEEN_UNFOLLOWERS_KEY, JSON.stringify(list));
-}
-
-export async function clearAll(): Promise<void> {
-  await AsyncStorage.multiRemove([SNAPSHOTS_KEY, SETTINGS_KEY, SEEN_UNFOLLOWERS_KEY]);
+export async function clearSettings(): Promise<void> {
+  await AsyncStorage.removeItem(SETTINGS_KEY);
 }

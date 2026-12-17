@@ -1,15 +1,18 @@
 {
   "expo": {
-    "name": "insta",
-    "slug": "insta",
+    "name": "Who Unfollowed Me",
+    "slug": "who-unfollowed-me",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "scheme": "unfollowed",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.whoUnfollowed.app"
     },
     "android": {
+      "package": "com.whoUnfollowed.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -20,6 +23,19 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#E1306C",
+          "defaultChannel": "unfollowers"
+        }
+      ]
+    ]
   }
 }

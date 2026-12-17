@@ -1,0 +1,26 @@
+# Render Blueprint — deploy the backend in ~2 minutes.
+# In Render: New + -> Blueprint -> pick this repo -> Apply.
+# (Or create a Web Service manually with the same settings, root directory: backend)
+services:
+  - type: web
+    name: ig-unfollower-tracker
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: POLL_INTERVAL_MINUTES
+        value: "30"
+      - key: TRACKER_API_KEY
+        sync: false
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
+      # Data resets on Render free tier. For persistence, attach a paid
+      # persistent disk mounted at /var/data and uncomment:
+      # - key: DATA_FILE
+      #   value: /var/data/db.json

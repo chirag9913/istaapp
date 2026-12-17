@@ -2,33 +2,31 @@ export type IGUser = {
   id: string;
   username: string;
   fullName: string;
-  profilePicUrl?: string;
+  profilePicUrl?: string | null;
   isPrivate?: boolean;
   isVerified?: boolean;
 };
 
-export type Snapshot = {
-  id: string;
-  username: string; // owner username being tracked
-  takenAt: number; // epoch ms
-  source: 'session' | 'import' | 'paste';
-  followers: IGUser[];
-  following: IGUser[];
+export type TrackEvent = {
+  type: 'unfollow';
+  username: string;
+  fullName: string;
+  detectedAt: number;
 };
 
-export type AppSettings = {
-  trackedUsername: string | null;
-  sessionId: string | null;
-  dsUserId: string | null;
-  notificationsEnabled: boolean;
-  lastCheckAt: number | null;
-  intervalHours: number;
-};
-
-export type DiffResult = {
-  unfollowers: IGUser[]; // were followers, now not
+/** Mirror of the backend GET /api/report/:deviceId payload. */
+export type Report = {
+  deviceId: string;
+  username: string;
+  status: 'ok' | 'session_expired' | 'error';
+  lastError: string | null;
+  lastCheckedAt: number | null;
+  followersCount: number;
+  followingCount: number;
+  mutualsCount: number;
+  unfollowers: IGUser[];
   newFollowers: IGUser[];
-  notFollowingBack: IGUser[]; // I follow, they don't follow me (current snapshot)
-  whoIUnfollowed: IGUser[];
-  mutuals: IGUser[];
+  notFollowingBack: IGUser[];
+  events: TrackEvent[];
+  hasBaseline: boolean;
 };
