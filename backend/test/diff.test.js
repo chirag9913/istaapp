@@ -4,12 +4,15 @@ import { diffSnapshots } from '../src/diff.js';
 
 const u = (id, username) => ({ id: String(id), username, fullName: '' });
 
-test('username rename with same pk is NOT an unfollower/new follower', () => {
+test('username rename with same pk is NOT an unfollower/new follower, but is reported as renamed', () => {
   const prev = [u(1, 'alice'), u(2, 'bob')];
   const curr = [u(1, 'alice'), u(2, 'bobby')]; // bob renamed, same pk 2
   const d = diffSnapshots(prev, [], curr, []);
   assert.deepEqual(d.unfollowers, []);
   assert.deepEqual(d.newFollowers, []);
+  assert.deepEqual(d.renamedFollowers, [
+    { id: '2', oldUsername: 'bob', newUsername: 'bobby', fullName: '' },
+  ]);
 });
 
 test('true unfollower by pk is detected', () => {

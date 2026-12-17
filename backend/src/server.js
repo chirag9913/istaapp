@@ -27,6 +27,7 @@ function publicReport(user) {
     mutualsCount: following.filter((u) => followerSet.has(u.username.toLowerCase())).length,
     unfollowers: user.latestUnfollowers ?? [],
     newFollowers: user.latestNewFollowers ?? [],
+    renamedFollowers: user.latestRenamed ?? [],
     notFollowingBack: following.filter((u) => !followerSet.has(u.username.toLowerCase())),
     events: [...(user.events ?? [])].slice(-50).reverse(),
     hasBaseline: Boolean(user.lastCheckedAt),
@@ -80,6 +81,7 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       user.following = following;
       user.latestUnfollowers = freshUnfollowers;
       user.latestNewFollowers = isBaseline ? [] : diff.newFollowers;
+      user.latestRenamed = isBaseline ? [] : diff.renamedFollowers ?? [];
       user.events = [
         ...(user.events ?? []),
         ...freshUnfollowers.map((u) => ({
@@ -157,6 +159,7 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       following: existing?.following ?? null,
       latestUnfollowers: existing?.latestUnfollowers ?? [],
       latestNewFollowers: existing?.latestNewFollowers ?? [],
+      latestRenamed: existing?.latestRenamed ?? [],
       events: existing?.events ?? [],
       // Preserve an active rate-limit cooldown across reconnects so re-tapping
       // Connect cannot hammer Instagram and extend the block.
@@ -172,6 +175,7 @@ export function createApp({ store, fetchImpl, sendPushImpl, apiKey } = {}) {
       user.events = [];
       user.latestUnfollowers = [];
       user.latestNewFollowers = [];
+      user.latestRenamed = [];
       user.status = 'ok';
       user.nextRetryAt = null;
     }

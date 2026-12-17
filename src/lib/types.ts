@@ -7,6 +7,13 @@ export type IGUser = {
   isVerified?: boolean;
 };
 
+export type RenamedFollower = {
+  id: string;
+  oldUsername: string;
+  newUsername: string;
+  fullName: string;
+};
+
 export type TrackEvent = {
   type: 'unfollow';
   username: string;
@@ -26,6 +33,7 @@ export type Report = {
   mutualsCount: number;
   unfollowers: IGUser[];
   newFollowers: IGUser[];
+  renamedFollowers: RenamedFollower[];
   notFollowingBack: IGUser[];
   events: TrackEvent[];
   hasBaseline: boolean;

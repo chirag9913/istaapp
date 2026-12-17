@@ -25,11 +25,33 @@ export function diffSnapshots(prevFollowers, prevFollowing, currFollowers, currF
   const mutuals = following.filter((u) => keysOf(u).some((k) => followerKeys.has(k)));
 
   if (!prevFollowers) {
-    return { unfollowers: [], newFollowers: [], notFollowingBack, whoIUnfollowed: [], mutuals };
+    return { unfollowers: [], newFollowers: [], renamedFollowers: [], notFollowingBack, whoIUnfollowed: [], mutuals };
   }
+
+  // Same stable pk, different username = follower changed their name.
+  const prevById = new Map();
+  for (const u of prevFollowers) {
+    const k = stableIdKey(u);
+    if (k) prevById.set(k, u);
+  }
+  const renamedFollowers = [];
+  for (const u of followers) {
+    const k = stableIdKey(u);
+    const prev = k ? prevById.get(k) : null;
+    if (prev && String(prev.username ?? '').toLowerCase() !== String(u.username ?? '').toLowerCase()) {
+      renamedFollowers.push({
+        id: String(u.id),
+        oldUsername: prev.username,
+        newUsername: u.username,
+        fullName: u.fullName ?? '',
+      });
+    }
+  }
+
   return {
     unfollowers: subtract(prevFollowers, followers),
     newFollowers: subtract(followers, prevFollowers),
+    renamedFollowers,
     notFollowingBack,
     whoIUnfollowed: subtract(prevFollowing ?? [], following),
     mutuals,

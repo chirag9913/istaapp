@@ -303,6 +303,27 @@ export default function HomeScreen() {
                 </View>
               )}
 
+              {(report.renamedFollowers?.length ?? 0) > 0 && (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Changed username</Text>
+                  {report.renamedFollowers.slice(0, 10).map((r) => (
+                    <Pressable
+                      key={r.id}
+                      style={styles.row}
+                      onPress={() => Linking.openURL(`https://www.instagram.com/${r.newUsername}/`).catch(() => {})}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowName}>
+                          @{r.oldUsername} → @{r.newUsername}
+                        </Text>
+                        {!!r.fullName && <Text style={styles.rowSub}>{r.fullName}</Text>}
+                      </View>
+                      <Text style={styles.viewBtn}>View ↗</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
               {report.events.length > 0 && (
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>Unfollow history</Text>
